@@ -1,0 +1,898 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <title>Bills</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <script src="catalog.js"></script>
+    <script src="demo-db.js"></script>
+    <link rel="icon" type="image/svg+xml" href="/icon.svg">
+    <link rel="apple-touch-icon" href="/icon-180.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-title" content="RST Billing">
+    <meta name="theme-color" content="#ff8e6e">
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anek+Latin:wght@400;500;600;700;800&display=swap">
+    <link rel="stylesheet" href="pages.css">
+</head>
+
+<body class="rst p-bills">
+    <div id="rst"></div>
+    <!-- The parts below hold the page's working code and print sheets. The screen itself is drawn by bills.js. -->
+
+    <div class="bg-glows">
+        <div class="glow glow-1"></div>
+        <div class="glow glow-2"></div>
+        <div class="glow glow-3"></div>
+    </div>
+
+    <nav class="phone-nav">
+        <button class="nav-back-btn" id="navBackBtn" onclick="goBack()">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>
+            Back
+        </button>
+        <div class="nav-title" id="navTitle">Saved Bills</div>
+        <a href="payments.html" class="nav-action-btn">Payments</a>
+    </nav>
+
+    <div class="shell">
+        <!-- Search Bar -->
+        <div class="search-bar">
+            <input type="text" id="searchInput" placeholder="Search by buyer name or bill number...">
+        </div>
+
+        <!-- Stats -->
+        <div class="stats-row" id="statsRow" style="display:none;">
+            <div class="stat-chip clickable chip-all-bills" onclick="showAllBills()" title="View and search all bills">
+                <strong>All Bills</strong>
+            </div>
+            <div class="stat-chip clickable chip-buyers" onclick="openBuyersModal()" title="Click for buyer analytics">
+                Buyers: <strong id="statBuyers">0</strong></div>
+            <!-- View Toggle -->
+            <div class="view-toggle">
+                <button class="view-btn" id="btnListView" onclick="setView('list')" title="List view">
+                    <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor"><rect x="1" y="2" width="14" height="2" rx="1"/><rect x="1" y="7" width="14" height="2" rx="1"/><rect x="1" y="12" width="14" height="2" rx="1"/></svg>
+                </button>
+                <button class="view-btn" id="btnGridView" onclick="setView('grid')" title="Grid view">
+                    <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor"><rect x="1" y="1" width="6" height="6" rx="1.5"/><rect x="9" y="1" width="6" height="6" rx="1.5"/><rect x="1" y="9" width="6" height="6" rx="1.5"/><rect x="9" y="9" width="6" height="6" rx="1.5"/></svg>
+                </button>
+            </div>
+        </div>
+
+        <!-- Content Area -->
+        <div id="contentArea">
+            <div class="state-msg" id="loadingMsg">
+                <div class="spinner"></div>
+                <br>Loading bills from database…
+            </div>
+        </div>
+
+        <!-- Buyer Grid (folders) -->
+        <div id="buyerGrid" class="buyer-grid hidden"></div>
+        <!-- Buyer List View -->
+        <div id="buyerList" class="buyer-list hidden"></div>
+
+        <!-- Bills Detail View (table) -->
+        <div id="billsView" class="bills-view">
+            <div class="bills-header">
+                <button class="btn-back-folder" onclick="showBuyerGrid()">← All Buyers</button>
+                <div class="buyer-heading" id="selectedBuyerName"></div>
+                <div class="buyer-revenue-badge" id="buyerRevenueBadge" style="display:none;">
+                    <span class="rev-label">Total Purchased</span>
+                    <span id="buyerTotalRevenue">₹0</span>
+                </div>
+                <button id="mergeBuyerBtn" onclick="openMergeModal()"
+                    style="display:none; margin-left:12px; padding:10px 16px; background:rgba(6, 8, 15, 0.12); border:1px solid rgba(6, 8, 15, 0.3); border-radius:10px; color:#06080F; font-size:0.85rem; font-weight:600; cursor:pointer; transition:all 0.2s; font-family:inherit;"
+                    onmouseover="this.style.background='rgba(6, 8, 15, 0.22)'"
+                    onmouseout="this.style.background='rgba(6, 8, 15, 0.12)'">Merge Buyer</button>
+            </div>
+            <div class="bill-table-wrapper">
+                <table class="bill-table">
+                    <thead id="billsTableHeader">
+                        <tr>
+                            <th>Bill #</th>
+                            <th>Date</th>
+                            <th>Items</th>
+                            <th>Total</th>
+                        </tr>
+                    </thead>
+                    <tbody id="billsTableBody"></tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <!-- Generic Analytics Modal -->
+    <div class="analytics-overlay" id="analyticsOverlay" onclick="if(event.target===this)closeAnalyticsModal()">
+        <div class="analytics-modal">
+            <div class="modal-header">
+                <div class="modal-title" id="analyticsModalTitle"></div>
+                <button class="modal-close" onclick="closeAnalyticsModal()">✕</button>
+            </div>
+            <div id="analyticsModalBody"></div>
+        </div>
+    </div>
+
+    <!-- Quick Pay Modal -->
+    <div class="qp-overlay" id="qpOverlay">
+        <div class="qp-card">
+            <div class="qp-title">Mark as Paid</div>
+            <div class="qp-bill-info" id="qpBillInfo"></div>
+            <div class="qp-field">
+                <label>Date of Payment</label>
+                <input type="date" id="qpDate">
+            </div>
+            <div class="qp-actions">
+                <button class="qp-btn-cancel" onclick="closeQPModal()">Cancel</button>
+                <button class="qp-btn-confirm" id="qpConfirmBtn" onclick="confirmMarkPaid()">Confirm Paid</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Merge Buyer Modal -->
+    <div class="qp-overlay" id="mergeOverlay">
+        <div class="qp-card" style="max-width:480px;">
+            <div class="qp-title" style="background:linear-gradient(135deg,#06080F,#06080F);">🔀 Merge Buyer</div>
+            <div class="qp-bill-info" id="mergeBillInfo"></div>
+            <div class="qp-field">
+                <label>Merge INTO this buyer name</label>
+                <input type="text" id="mergeTargetInput" placeholder="Type canonical buyer name…" autocomplete="off" list="mergeTargetList">
+                <datalist id="mergeTargetList"></datalist>
+                <div style="font-size:0.78rem;color:#06080F;margin-top:6px;">All bills from the current buyer will be reassigned to this name in the database.</div>
+            </div>
+            <div class="qp-actions">
+                <button class="qp-btn-cancel" onclick="closeMergeModal()">Cancel</button>
+                <button class="qp-btn-confirm" id="mergeConfirmBtn" onclick="confirmMerge()"
+                    style="background:linear-gradient(135deg,#06080F,#06080F); box-shadow:0 4px 16px rgba(6, 8, 15, 0.35);">🔀 Merge</button>
+            </div>
+        </div>
+    </div>
+
+
+
+    <script>
+        // ---- Global state ----
+        let allBills = [];
+        let allPayments = [];
+        let groupedBills = {}; // { buyerName: [bills] }
+        let currentOpenBuyer = null; // tracks which buyer folder is open
+
+        // Supabase client for quick-pay
+        const sbLB = window.getSupabaseClient();
+
+        // Quick-pay state
+        let qpBillData = null; // { billNumber, buyerName, amount }
+
+        // ---- Init ----
+        document.addEventListener('DOMContentLoaded', async () => {
+            try {
+                window.getSupabaseClient();
+                await fetchAllBills();
+            } catch (err) {
+                showError('Failed to connect to database: ' + err.message);
+            }
+        });
+
+        // ---- Navigation: handle back button / swipe ----
+        function goBack() {
+            const billsView = document.getElementById('billsView');
+            if (billsView && billsView.classList.contains('active')) {
+                // In buyer detail — go back to buyer list
+                history.back();
+            } else {
+                // On buyer list — go to previous page (home)
+                history.back();
+            }
+        }
+
+
+
+        // ---- Intercept popstate to close buyer detail view ----
+        window.addEventListener('popstate', function(e) {
+            const billsView = document.getElementById('billsView');
+            if (billsView && billsView.classList.contains('active')) {
+                // Close buyer detail without further navigation
+                billsView.classList.remove('active');
+                document.getElementById('buyerGrid').classList.remove('hidden');
+                document.getElementById('buyerList').classList.remove('hidden');
+                document.getElementById('buyerRevenueBadge').style.display = 'none';
+                const mergeBtn = document.getElementById('mergeBuyerBtn');
+                if (mergeBtn) mergeBtn.style.display = 'none';
+                document.getElementById('navTitle').textContent = 'Saved Bills';
+            }
+        });
+
+        // Push initial state on load
+        window.addEventListener('load', () => {
+            history.replaceState({ view: 'list' }, '');
+        });
+
+        // ---- Fetch all bills ----
+        async function fetchAllBills() {
+            try {
+                const supabase = window.getSupabaseClient();
+                const [billsRes, paymentsRes] = await Promise.all([
+                    supabase.from('bills').select('*').not('items', 'eq', '[]').order('created_at', { ascending: false }),
+                    supabase.from('payments').select('*')
+                ]);
+
+                if (billsRes.error) throw billsRes.error;
+                if (paymentsRes.error) throw paymentsRes.error;
+
+                allBills = billsRes.data || [];
+                allPayments = paymentsRes.data || [];
+                groupBills();
+                renderStats();
+                renderBuyerGrid();
+            } catch (err) {
+                showError('Error loading bills: ' + err.message);
+            }
+        }
+
+        // ---- Group by buyer_name (normalized) ----
+        function groupBills() {
+            groupedBills = {};
+            allBills.forEach(bill => {
+                const name = (bill.buyer_name || 'Unknown Buyer').replace(/\s+/g, ' ').trim();
+                if (!groupedBills[name]) groupedBills[name] = [];
+                groupedBills[name].push(bill);
+            });
+        }
+
+        // ---- View state ----
+        let currentView = 'list'; // default: list
+
+        function setView(view) {
+            currentView = view;
+            document.getElementById('btnListView').classList.toggle('active', view === 'list');
+            document.getElementById('btnGridView').classList.toggle('active', view === 'grid');
+            renderBuyerGrid();
+        }
+
+        // ---- Render stats ----
+        function renderStats() {
+            document.getElementById('statBuyers').textContent = Object.keys(groupedBills).length;
+            document.getElementById('statsRow').style.display = 'flex';
+            // Apply default view toggle state
+            document.getElementById('btnListView').classList.add('active');
+            document.getElementById('btnGridView').classList.remove('active');
+        }
+
+        // ---- Render buyer grid ----
+        function renderBuyerGrid(filter = '') {
+            document.getElementById('loadingMsg').style.display = 'none';
+            document.getElementById('billsView').classList.remove('active');
+
+            const grid = document.getElementById('buyerGrid');
+            const list = document.getElementById('buyerList');
+
+            // Clear any lingering inline styles before toggling classes
+            grid.style.display = '';
+            list.style.display = '';
+
+            // Show/hide based on view
+            if (currentView === 'grid') {
+                grid.classList.remove('hidden');
+                list.classList.add('hidden');
+            } else {
+                grid.classList.add('hidden');
+                list.classList.remove('hidden');
+            }
+
+            grid.innerHTML = '';
+            list.innerHTML = '';
+
+            const lowerFilter = filter.toLowerCase();
+            const sortedBuyers = Object.keys(groupedBills).sort((a, b) => a.localeCompare(b));
+            let matchCount = 0;
+
+            // List header
+            list.innerHTML = `
+                <div class="buyer-list-header">
+                    <span>Name</span>
+                    <span>Latest Bill</span>
+                    <span>Bills</span>
+                    <span style="text-align:right">Total Revenue</span>
+                </div>
+            `;
+
+            sortedBuyers.forEach(buyerName => {
+                const bills = groupedBills[buyerName];
+
+                if (lowerFilter) {
+                    const nameMatch = buyerName.toLowerCase().includes(lowerFilter);
+                    const billMatch = bills.some(b => String(b.bill_number).includes(lowerFilter));
+                    if (!nameMatch && !billMatch) return;
+                }
+
+                matchCount++;
+
+                const latestDate = bills.reduce((latest, b) => {
+                    const d = b.invoice_date || b.created_at;
+                    return d > latest ? d : latest;
+                }, '');
+
+                const totalRevenue = bills.reduce((sum, b) => sum + (parseFloat(b.total) || 0), 0);
+                const fmtRev = '₹' + totalRevenue.toLocaleString('en-IN', { minimumFractionDigits: 2 });
+
+                // --- Grid card ---
+                const card = document.createElement('div');
+                card.className = 'buyer-card';
+                card.onclick = () => showBuyerBills(buyerName);
+                card.innerHTML = `
+                    <div class="buyer-card-content">
+                        <div class="folder-icon"></div>
+                        <h3>${escapeHtml(buyerName)}</h3>
+                        <div class="bill-count"><strong>${bills.length}</strong> bill${bills.length !== 1 ? 's' : ''}</div>
+                        ${latestDate ? `<div class="latest-date">Latest: ${formatDate(latestDate)}</div>` : ''}
+                    </div>
+                `;
+                grid.appendChild(card);
+
+                // --- List row ---
+                const row = document.createElement('div');
+                row.className = 'buyer-list-row';
+                row.onclick = () => showBuyerBills(buyerName);
+                row.innerHTML = `
+                    <div class="buyer-list-name">
+                        <span class="list-folder-icon"></span>
+                        ${escapeHtml(buyerName)}
+                    </div>
+                    <div class="buyer-list-date">${latestDate ? formatDate(latestDate) : '—'}</div>
+                    <div class="buyer-list-count">${bills.length}</div>
+                    <div class="buyer-list-revenue">${fmtRev}</div>
+                `;
+                list.appendChild(row);
+            });
+
+            if (matchCount === 0) {
+                const empty = `<div class="state-msg">No buyers match "${escapeHtml(filter)}"</div>`;
+                grid.innerHTML = `<div style="grid-column:1/-1">${empty}</div>`;
+                list.innerHTML += empty;
+            }
+        }
+
+        // ---- Show bills for a specific buyer ----
+        function showBuyerBills(buyerName) {
+            currentOpenBuyer = buyerName;
+            // Push a history state so swipe/back closes this detail view
+            history.pushState({ view: 'buyer', buyer: buyerName }, '');
+            // Update nav title
+            document.getElementById('navTitle').textContent = buyerName.length > 22 ? buyerName.substring(0, 20) + '…' : buyerName;
+            // Show merge button
+            const mergeBtn = document.getElementById('mergeBuyerBtn');
+            if (mergeBtn) mergeBtn.style.display = 'inline-flex';
+            // Hide both view containers (use class, not inline style)
+            document.getElementById('buyerGrid').classList.add('hidden');
+            document.getElementById('buyerList').classList.add('hidden');
+            const view = document.getElementById('billsView');
+            view.classList.add('active');
+
+            document.getElementById('selectedBuyerName').textContent = buyerName;
+
+            const bills = groupedBills[buyerName] || [];
+
+            // Calculate and show total revenue
+            const totalRevenue = bills.reduce((sum, b) => sum + (parseFloat(b.total) || 0), 0);
+            const badge = document.getElementById('buyerRevenueBadge');
+            document.getElementById('buyerTotalRevenue').textContent = '₹' + totalRevenue.toLocaleString('en-IN', { minimumFractionDigits: 2 });
+            badge.style.display = 'inline-flex';
+
+
+            const thead = document.getElementById('billsTableHeader');
+            thead.innerHTML = `
+                <tr>
+                    <th>Bill #</th>
+                    <th>Date</th>
+                    <th>Items</th>
+                    <th>Total</th>
+                    <th style="width:48px; text-align:center;">Pay</th>
+                </tr>
+            `;
+
+            const tbody = document.getElementById('billsTableBody');
+            tbody.innerHTML = '';
+
+            // Reconcile payments for this buyer to determine which bills are paid
+            const normBuyer = buyerName.toLowerCase().replace(/\s+/g, ' ').trim();
+            const buyerPayments = allPayments.filter(p => {
+                const name = (p.buyer_name || '').toLowerCase().replace(/\s+/g, ' ').trim();
+                return name === normBuyer;
+            });
+
+            const billRemaining = {};
+            bills.forEach(b => {
+                billRemaining[b.bill_number] = parseFloat(b.total) || 0;
+            });
+
+            let generalPaymentTotal = 0;
+            buyerPayments.forEach(p => {
+                const notes = p.notes || '';
+                const match = notes.match(/Bill\s*#\s*(\d+)/i);
+                if (match) {
+                    const billNum = parseInt(match[1]);
+                    if (billRemaining[billNum] !== undefined) {
+                        billRemaining[billNum] = Math.max(0, billRemaining[billNum] - parseFloat(p.amount_received));
+                        return;
+                    }
+                }
+                generalPaymentTotal += parseFloat(p.amount_received) || 0;
+            });
+
+            // Allocate general payments chronologically (oldest first)
+            const sortedBillsForAllocation = [...bills].sort((a, b) => {
+                const da = a.invoice_date || a.created_at || '';
+                const db = b.invoice_date || b.created_at || '';
+                if (da === db) return (a.bill_number || 0) - (b.bill_number || 0);
+                return da.localeCompare(db);
+            });
+
+            sortedBillsForAllocation.forEach(b => {
+                if (billRemaining[b.bill_number] > 0 && generalPaymentTotal > 0) {
+                    const allocated = Math.min(billRemaining[b.bill_number], generalPaymentTotal);
+                    billRemaining[b.bill_number] -= allocated;
+                    generalPaymentTotal -= allocated;
+                }
+            });
+
+            // Sort bills by bill_number descending
+            bills.sort((a, b) => (b.bill_number || 0) - (a.bill_number || 0));
+
+            bills.forEach(bill => {
+                const tr = document.createElement('tr');
+
+                const itemCount = Array.isArray(bill.items) ? bill.items.length : 0;
+                const total = parseFloat(bill.total) || 0;
+
+                // Build item names string
+                let itemNames = '';
+                if (Array.isArray(bill.items) && bill.items.length > 0) {
+                    itemNames = bill.items
+                        .map(item => {
+                            const name = item.desc || item.description || item.name || item.item_name || '';
+                            const qty = item.qty || item.quantity || '';
+                            return name ? `${name} (${qty})` : '';
+                        })
+                        .filter(n => n)
+                        .join(', ');
+                }
+                const itemDisplay = itemNames || `${itemCount} item${itemCount !== 1 ? 's' : ''}`;
+                const safebuyer = buyerName.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+
+                const isPaid = billRemaining[bill.bill_number] <= 0.01;
+                const payActionHtml = isPaid
+                    ? `<span class="paid-check" title="Paid" style="display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; border-radius: 50%; background: rgba(6, 8, 15, 0.15); color: #06080F; font-size: 0.95rem; font-weight: 800; cursor: default; user-select: none;">✓</span>`
+                    : `<button class="quick-pay-btn" title="Mark as Paid" onclick="openQPModal(event, ${bill.bill_number}, '${safebuyer}', ${total})">+</button>`;
+
+                tr.innerHTML = `
+                    <td class="bill-number-cell">#${bill.bill_number}</td>
+                    <td class="bill-date-cell">${formatDate(bill.invoice_date || bill.created_at)}</td>
+                    <td>${escapeHtml(itemDisplay)}</td>
+                    <td class="bill-total-cell">₹${total.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</td>
+                    <td style="text-align:center; padding:8px;" onclick="event.stopPropagation()">
+                        ${payActionHtml}
+                    </td>
+                `;
+                tr.onclick = () => loadBill(bill.bill_number);
+                tbody.appendChild(tr);
+            });
+        }
+
+        // ---- Show all bills across all buyers ----
+        function showAllBills() {
+            document.getElementById('buyerGrid').classList.add('hidden');
+            document.getElementById('buyerList').classList.add('hidden');
+            const view = document.getElementById('billsView');
+            view.classList.add('active');
+
+            document.getElementById('selectedBuyerName').textContent = 'All Saved Bills';
+
+            // Header for All Bills
+            const thead = document.getElementById('billsTableHeader');
+            thead.innerHTML = `
+                <tr>
+                    <th>Bill #</th>
+                    <th>Date</th>
+                    <th>Buyer Name</th>
+                    <th>Items</th>
+                    <th>Total</th>
+                </tr>
+            `;
+
+            const tbody = document.getElementById('billsTableBody');
+            tbody.innerHTML = '';
+
+            // Sort all bills by date/number descending
+            const sortedBills = [...allBills].sort((a, b) => (b.bill_number || 0) - (a.bill_number || 0));
+
+            sortedBills.forEach(bill => {
+                const tr = document.createElement('tr');
+                tr.onclick = () => loadBill(bill.bill_number);
+
+                const total = parseFloat(bill.total) || 0;
+
+                // Format items and quantities
+                let itemDisplay = '—';
+                if (Array.isArray(bill.items) && bill.items.length > 0) {
+                    itemDisplay = bill.items
+                        .map(item => {
+                            const name = item.desc || item.description || item.name || item.item_name || 'Item';
+                            const qty = item.qty || item.quantity || '0';
+                            return `${name} (${qty})`;
+                        })
+                        .join(', ');
+                }
+
+                tr.innerHTML = `
+                    <td class="bill-number-cell">#${bill.bill_number || '—'}</td>
+                    <td class="bill-date-cell">${formatDate(bill.invoice_date || bill.created_at)}</td>
+                    <td style="color:var(--text-color); font-weight:600;">${escapeHtml(bill.buyer_name || 'Unknown')}</td>
+                    <td style="font-size: 0.85rem; color:var(--text-muted); max-width: 300px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;" title="${escapeHtml(itemDisplay)}">
+                        ${escapeHtml(itemDisplay)}
+                    </td>
+                    <td class="bill-total-cell">₹${total.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</td>
+                `;
+                tbody.appendChild(tr);
+            });
+        }
+
+        // ---- Navigate back to buyer grid ----
+        function showBuyerGrid() {
+            currentOpenBuyer = null;
+            const mergeBtn = document.getElementById('mergeBuyerBtn');
+            if (mergeBtn) mergeBtn.style.display = 'none';
+            document.getElementById('billsView').classList.remove('active');
+            renderBuyerGrid();
+        }
+
+        // ---- Load bill in legacy generator ----
+        function loadBill(billNumber) {
+            window.location.href = '/legacy/index.html?loadBill=' + billNumber;
+        }
+
+        // ---- Analytics Modals ----
+        function openBillsModal() {
+            showAnalytics('bills', 'Bill Analytics');
+        }
+
+        function openBuyersModal() {
+            showAnalytics('buyers', 'Buyer Analytics');
+        }
+
+        function openRevenueModal() {
+            showAnalytics('revenue', 'Revenue Analytics');
+        }
+
+        function showAnalytics(type, title) {
+            const modal = document.getElementById('analyticsOverlay');
+            const titleEl = document.getElementById('analyticsModalTitle');
+            const bodyEl = document.getElementById('analyticsModalBody');
+
+            titleEl.textContent = title;
+            titleEl.className = 'modal-title ' + type;
+            bodyEl.innerHTML = buildAnalyticsContent(type);
+
+            modal.classList.add('active');
+
+            // Animate bars after render
+            requestAnimationFrame(() => {
+                bodyEl.querySelectorAll('.month-bar-fill').forEach(bar => {
+                    bar.style.width = bar.dataset.width;
+                });
+            });
+
+            // Scroll to relevant section if needed
+            if (type === 'bills') {
+                const section = bodyEl.querySelector('.section-title');
+                if (section) section.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            } else if (type === 'buyers') {
+                const sections = bodyEl.querySelectorAll('.section-title');
+                if (sections.length > 1) sections[1].scrollIntoView({ behavior: 'smooth', block: 'start' });
+            }
+        }
+
+        function closeAnalyticsModal() {
+            document.getElementById('analyticsOverlay').classList.remove('active');
+        }
+
+        function buildAnalyticsContent(type) {
+            if (allBills.length === 0) return '<div class="state-msg">No bills to analyze.</div>';
+
+            // Calculate monthly revenue
+            const monthlyData = {};
+            let totalRevenue = 0;
+            let minBill = Infinity, maxBill = 0;
+            const monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+            allBills.forEach(bill => {
+                const amount = parseFloat(bill.total) || 0;
+                totalRevenue += amount;
+                if (amount > 0) {
+                    minBill = Math.min(minBill, amount);
+                    maxBill = Math.max(maxBill, amount);
+                }
+                const dateStr = bill.invoice_date || bill.created_at;
+                if (dateStr) {
+                    const d = new Date(dateStr);
+                    const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+                    if (!monthlyData[key]) monthlyData[key] = { revenue: 0, bills: 0, month: d.getMonth(), year: d.getFullYear() };
+                    monthlyData[key].revenue += amount;
+                    monthlyData[key].bills += 1;
+                }
+            });
+
+            if (minBill === Infinity) minBill = 0;
+            const avgBill = allBills.length > 0 ? totalRevenue / allBills.length : 0;
+
+            // Sort months chronologically
+            const sortedMonths = Object.keys(monthlyData).sort();
+            const maxMonthRevenue = Math.max(...sortedMonths.map(k => monthlyData[k].revenue), 1);
+
+            // Top buyers by revenue
+            const buyerRevenue = {};
+            allBills.forEach(bill => {
+                const name = bill.buyer_name || 'Unknown';
+                buyerRevenue[name] = (buyerRevenue[name] || 0) + (parseFloat(bill.total) || 0);
+            });
+            const topBuyers = Object.entries(buyerRevenue)
+                .sort((a, b) => b[1] - a[1])
+                .slice(0, 5);
+
+            const fmt = (n) => '₹' + n.toLocaleString('en-IN', { minimumFractionDigits: 2 });
+
+            // Build HTML
+            let html = '';
+
+            // Stats cards
+            html += `<div class="stats-grid">
+                <div class="stat-card">
+                    <div class="stat-label">Total Revenue</div>
+                    <div class="stat-value green">${fmt(totalRevenue)}</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-label">Total Bills</div>
+                    <div class="stat-value blue">${allBills.length}</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-label">Active Months</div>
+                    <div class="stat-value blue">${sortedMonths.length}</div>
+                </div>
+            </div>`;
+
+            // Monthly breakdown
+            html += `<div class="section-title">📅 Monthly Breakdown</div>`;
+            html += `<div class="month-list">`;
+            sortedMonths.forEach(key => {
+                const m = monthlyData[key];
+                const pct = (m.revenue / maxMonthRevenue * 100).toFixed(1);
+                const label = `${monthNames[m.month]} ${m.year}`;
+                html += `<div class="month-row">
+                    <div class="month-label">${label}</div>
+                    <div class="month-bar-bg">
+                        <div class="month-bar-fill" style="width:0%" data-width="${Math.max(pct, 8)}%">
+                            <span class="bar-amount">${fmt(m.revenue)}</span>
+                        </div>
+                    </div>
+                    <div class="month-bills-count">${m.bills} bill${m.bills !== 1 ? 's' : ''}</div>
+                </div>`;
+            });
+            html += `</div>`;
+
+            // Top buyers
+            if (topBuyers.length > 0) {
+                html += `<div class="section-title">🏆 Top Buyers</div>`;
+                html += `<div class="top-buyer-list">`;
+                topBuyers.forEach(([name, revenue], i) => {
+                    const rankClass = i < 3 ? `r${i + 1}` : '';
+                    html += `<div class="top-buyer-row">
+                        <div class="top-buyer-rank ${rankClass}">${i + 1}</div>
+                        <div class="top-buyer-name">${escapeHtml(name)}</div>
+                        <div class="top-buyer-amount">${fmt(revenue)}</div>
+                    </div>`;
+                });
+                html += `</div>`;
+            }
+
+            return html;
+        }
+
+        // ---- Merge Buyer Modal ----
+        function openMergeModal() {
+            if (!currentOpenBuyer) return;
+            document.getElementById('mergeBillInfo').textContent =
+                `Merging: "${currentOpenBuyer}" (${(groupedBills[currentOpenBuyer] || []).length} bills)`;
+
+            // Populate datalist with existing buyer names (excluding current)
+            const dl = document.getElementById('mergeTargetList');
+            dl.innerHTML = '';
+            Object.keys(groupedBills)
+                .filter(n => n !== currentOpenBuyer)
+                .sort()
+                .forEach(name => {
+                    const opt = document.createElement('option');
+                    opt.value = name;
+                    dl.appendChild(opt);
+                });
+
+            document.getElementById('mergeTargetInput').value = '';
+            const btn = document.getElementById('mergeConfirmBtn');
+            btn.disabled = false;
+            btn.textContent = 'Merge';
+            document.getElementById('mergeOverlay').style.display = 'flex';
+            setTimeout(() => document.getElementById('mergeTargetInput').focus(), 100);
+        }
+
+        function closeMergeModal() {
+            document.getElementById('mergeOverlay').style.display = '';
+        }
+
+        async function confirmMerge() {
+            const targetName = document.getElementById('mergeTargetInput').value.trim();
+            if (!targetName) {
+                alert('Please enter the canonical buyer name to merge into.');
+                return;
+            }
+            if (targetName === currentOpenBuyer) {
+                alert('Target name is the same as the current buyer. Nothing to do.');
+                return;
+            }
+            const billsToUpdate = (groupedBills[currentOpenBuyer] || []).map(b => b.id);
+            if (billsToUpdate.length === 0) {
+                alert('No bills to reassign.');
+                return;
+            }
+
+            const confirmed = confirm(
+                `Merge "${currentOpenBuyer}" into "${targetName}"?\n` +
+                `This will update ${billsToUpdate.length} bill(s) in the database.\n` +
+                `This action CANNOT be undone.`
+            );
+            if (!confirmed) return;
+
+            const btn = document.getElementById('mergeConfirmBtn');
+            btn.disabled = true;
+            btn.textContent = 'Merging…';
+
+            try {
+                // Update all bills in batches
+                const { error } = await sbLB
+                    .from('bills')
+                    .update({ buyer_name: targetName })
+                    .in('id', billsToUpdate);
+
+                if (error) throw error;
+
+                btn.textContent = 'Done!';
+                closeMergeModal();
+                // Reload data
+                allBills = [];
+                groupedBills = {};
+                currentOpenBuyer = null;
+                document.getElementById('mergeBuyerBtn').style.display = 'none';
+                await fetchAllBills();
+                showBuyerGrid();
+            } catch (err) {
+                btn.disabled = false;
+                btn.textContent = 'Merge';
+                alert('Error merging: ' + err.message);
+            }
+        }
+
+        // ---- Quick Pay Modal ----
+        function openQPModal(event, billNumber, buyerName, amount) {
+            event.stopPropagation();
+            qpBillData = { billNumber, buyerName, amount };
+
+            document.getElementById('qpBillInfo').textContent =
+                `Bill #${billNumber} · ${buyerName} · ₹${amount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}`;
+
+            // Default date to today
+            const today = new Date();
+            const yyyy = today.getFullYear();
+            const mm = String(today.getMonth() + 1).padStart(2, '0');
+            const dd = String(today.getDate()).padStart(2, '0');
+            document.getElementById('qpDate').value = `${yyyy}-${mm}-${dd}`;
+
+            document.getElementById('qpConfirmBtn').disabled = false;
+            document.getElementById('qpConfirmBtn').textContent = 'Confirm Paid';
+            document.getElementById('qpOverlay').style.display = 'flex';
+            setTimeout(() => document.getElementById('qpDate').focus(), 100);
+        }
+
+        function closeQPModal() {
+            document.getElementById('qpOverlay').style.display = '';
+            qpBillData = null;
+        }
+
+        async function confirmMarkPaid() {
+            if (!qpBillData) return;
+
+            const dateVal = document.getElementById('qpDate').value;
+            if (!dateVal) {
+                alert('Please select a payment date.');
+                return;
+            }
+
+            const btn = document.getElementById('qpConfirmBtn');
+            btn.disabled = true;
+            btn.textContent = 'Saving…';
+
+            try {
+                const { error } = await sbLB
+                    .from('payments')
+                    .insert([{
+                        buyer_name: qpBillData.buyerName,
+                        amount_received: qpBillData.amount,
+                        date_received: dateVal,
+                        notes: `Bill #${qpBillData.billNumber}`
+                    }]);
+
+                if (error) throw error;
+
+                btn.textContent = 'Saved!';
+                setTimeout(async () => {
+                    closeQPModal();
+                    await fetchAllBills();
+                    if (currentOpenBuyer) {
+                        showBuyerBills(currentOpenBuyer);
+                    }
+                }, 800);
+            } catch (err) {
+                btn.disabled = false;
+                btn.textContent = 'Confirm Paid';
+                alert('Error saving payment: ' + err.message);
+            }
+        }
+
+        // Close modal on Escape key
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape') {
+                closeAnalyticsModal();
+                closeQPModal();
+            }
+        });
+
+        // Close QP overlay when clicking backdrop
+        document.getElementById('qpOverlay').addEventListener('click', (e) => {
+            if (e.target === document.getElementById('qpOverlay')) closeQPModal();
+        });
+
+        // ---- Search ----
+        document.getElementById('searchInput').addEventListener('input', function () {
+            const val = this.value.trim();
+            // If we're in the bills view and user is searching, go back to grid
+            if (document.getElementById('billsView').classList.contains('active')) {
+                showBuyerGrid();
+            }
+            renderBuyerGrid(val);
+        });
+
+        // ---- Helpers ----
+        function showError(msg) {
+            document.getElementById('loadingMsg').innerHTML = `<div class="state-msg error">Error: ${escapeHtml(msg)}</div>`;
+        }
+
+        function escapeHtml(str) {
+            const div = document.createElement('div');
+            div.textContent = str;
+            return div.innerHTML;
+        }
+
+        function formatDate(dateStr) {
+            if (!dateStr) return '—';
+            try {
+                const d = new Date(dateStr);
+                return d.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
+            } catch {
+                return dateStr;
+            }
+        }
+    </script>
+    <script src="pages.js"></script>
+    <script src="bills.js"></script>
+</body>
+
+</html>

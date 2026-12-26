@@ -1,0 +1,543 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <title>New bill</title>
+    <link rel="icon" type="image/svg+xml" href="/icon.svg">
+    <link rel="apple-touch-icon" href="/icon-180.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-title" content="RST Billing">
+    <meta name="theme-color" content="#0a2f86">
+    <link rel="stylesheet" href="styles.css">
+    <link rel="stylesheet" href="theme.css">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anek+Latin:wght@400;500;600;700;800&display=swap">
+
+    <!-- Supabase JavaScript Client -->
+
+    <style>
+        /* ---- Print: hide UI chrome, show only the invoice ---- */
+        @media print {
+            .phone-nav   { display: none !important; }
+            .app-layout  { padding-top: 0 !important; }
+        }
+    </style>
+    <link rel="stylesheet" href="newbill.css">
+    <style id="nbFit" data-no-print></style>
+</head>
+
+<body class="nb">
+<div class="bg-glows">
+    <div class="glow glow-1"></div>
+    <div class="glow glow-2"></div>
+    <div class="glow glow-3"></div>
+</div>
+
+    <nav class="phone-nav">
+        <a class="nb-back" id="nbBack" href="/"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg><span>Home</span></a>
+        <h1 id="nbTitle">New bill</h1>
+        <p id="nbSub">&nbsp;</p>
+        <img src="/art/bill.webp" alt="">
+    </nav>
+
+<div class="app-layout">
+
+    <!-- HOME PAGE (REMOVED) -->
+    <section id="homePage" class="home-page" style="display: none;">
+    </section>
+
+    <!-- PRICES SECTION (REMOVED) -->
+    <section id="pricesSection" class="section-view" style="display: none;">
+    </section>
+
+    <!-- GENERATE BILL SECTION -->
+    <section id="generateBillSection" class="section-view" style="display: none;">
+        <div class="bill-layout">
+            <!-- EDITOR SIDEBAR -->
+            <aside class="editor">
+                <form id="invoiceForm" autocomplete="off">
+                    <p class="nb-note" id="nbNote" role="status" hidden></p>
+
+                    <div class="nb-buyer">
+                        <div class="nb-grow">
+                            <span class="nb-lab">Bill to</span>
+                            <b id="nbBuyerName">No customer yet</b>
+                            <small id="nbBuyerSub"></small>
+                        </div>
+                        <button type="button" class="nb-link" id="nbBuyerEdit" hidden>Edit</button>
+                        <button type="button" class="nb-link" id="nbBuyerPick">Choose</button>
+                    </div>
+
+                    <ul class="nb-items" id="nbItems"></ul>
+                    <button type="button" class="nb-add" id="nbAdd"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Add item</button>
+
+                    <details class="nb-more" id="nbMore">
+                        <summary><span>Bill details</span><small id="nbMoreSub"></small><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></summary>
+                        <div class="nb-grid">
+                            <div class="field"><label for="billNumber">Bill number</label><input type="number" inputmode="numeric" id="billNumber" required></div>
+                            <div class="field"><label for="invoiceNo">Invoice no.</label><input type="text" id="invoiceNo"></div>
+                            <div class="field nb-wide"><label for="invoiceDate">Bill date</label><input type="date" id="invoiceDate"></div>
+                            <div class="field nb-wide"><label for="dcNo">DC no.</label><input type="text" id="dcNo"></div>
+                            <div class="field"><label for="refNo">Ref no.</label><input type="text" id="refNo"></div>
+                            <div class="field"><label for="refDate">Ref date</label><input type="date" id="refDate"></div>
+                            <div class="field nb-wide"><label for="courierCharge">Courier charge (₹)</label><input type="number" inputmode="decimal" id="courierCharge" step="0.01" min="0" value="0"></div>
+                            <button type="button" class="nb-switch nb-wide" id="igstModeBtn" role="switch" aria-checked="false"><span>IGST (customer outside Karnataka)</span><i aria-hidden="true"></i></button>
+                        </div>
+                    </details>
+
+                    <dl class="nb-sums" id="nbSums"></dl>
+
+                    <!-- Used by script.js and supabase-integration.js. The new buttons press these. -->
+                    <div hidden>
+                        <div id="addedItemsList"></div>
+                        <button type="button" id="saveBillBtn" disabled>Save to DB</button>
+                        <button type="button" id="printBtn" disabled>Print PDF</button>
+                        <button type="button" id="newBillBtn">New Bill</button>
+                    </div>
+
+                    <!-- CUSTOMER -->
+                    <div class="nb-sheet" id="nbBuyerSheet" role="dialog" aria-modal="true" aria-label="Customer" hidden>
+                        <div class="nb-card">
+                            <div class="nb-shead"><h2>Customer</h2><button type="button" class="nb-link nb-close">Done</button></div>
+                            <div class="nb-sbody">
+                                <div class="field"><label for="buyerName">Name</label><input type="text" id="buyerName" placeholder="Search or type a new name" autocomplete="off" autocapitalize="words" enterkeyhint="done">
+                                    <div id="buyerAutocomplete" hidden></div></div>
+                                <div class="nb-list" id="nbBuyerList"></div>
+                                <div id="nbBuyerFields">
+                                    <div class="field"><label for="buyerAddress">Address</label><textarea id="buyerAddress" rows="3"></textarea></div>
+                                    <div class="field"><label for="buyerGst">GSTIN (if they have one)</label><input type="text" id="buyerGst" autocapitalize="characters" autocomplete="off" spellcheck="false"></div>
+                                    <button type="button" class="nb-main nb-close">Done</button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- ITEM -->
+                    <div class="nb-sheet" id="nbItemSheet" role="dialog" aria-modal="true" aria-label="Add item" hidden>
+                        <div class="nb-card">
+                            <div class="nb-shead"><h2>Add item</h2><button type="button" class="nb-link nb-close">Cancel</button></div>
+                            <div class="nb-sbody">
+                                <div class="field"><label for="itemDesc">Item</label><input type="text" id="itemDesc" placeholder="Search items" autocomplete="off">
+                                    <div id="productAutocomplete" class="nb-list"></div></div>
+                                <div class="nb-grid" id="nbItemFields">
+                                    <div class="field"><label for="itemQty">Quantity</label><input type="number" inputmode="decimal" id="itemQty" value="1"></div>
+                                    <div class="field"><label for="itemUnit">Unit</label><select id="itemUnit"><option value="nos." selected>nos.</option><option value="kg">kg</option><option value="rolls">rolls</option></select></div>
+                                    <div class="field"><label for="itemRate">Rate (₹)</label><input type="number" inputmode="decimal" id="itemRate" step="0.01"></div>
+                                    <div class="field"><label for="itemGst">GST</label><select id="itemGst"><option value="0">0%</option><option value="5">5%</option><option value="12">12%</option><option value="18" selected>18%</option><option value="28">28%</option></select></div>
+                                    <div class="field nb-wide"><label for="itemHsn">HSN/SAC</label><input type="text" id="itemHsn" inputmode="numeric" autocomplete="off"></div>
+                                    <p class="nb-err nb-wide" id="nbItemErr" role="alert" hidden></p>
+                                    <button type="button" id="nbItemAdd" class="nb-main nb-wide">Add item</button>
+                                    <button type="button" id="addItemBtn" hidden>Add</button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </form>
+
+                <div class="nb-bar">
+                    <div class="nb-grow"><span class="nb-lab">Total</span><b id="nbTotal">₹0</b></div>
+                    <button type="button" class="nb-ghost" id="nbNext" hidden>Next bill</button>
+                    <button type="button" class="nb-ghost" id="nbPrint" hidden>Print</button>
+                    <button type="button" class="nb-main" id="nbSave" disabled>Save</button>
+                </div>
+                <div class="nb-toast" id="nbToast" role="status" hidden><span></span><button type="button">Undo</button></div>
+            </aside>
+
+            <!-- PREVIEW AREA -->
+            <main class="preview">
+                <div class="paper" id="invoicePaper">
+
+                    <!-- HEADER TITLE -->
+                    <div class="tax-invoice-title">Tax Invoice</div>
+
+                    <!-- TOP ROW: SELLER INFO | INVOICE META -->
+                    <div class="box-row top-row">
+                        <div class="box-col col-40">
+                            <div class="seller-name">RST MARKETING</div>
+                            <div class="seller-address">
+                                #1, Sample Residency<br>
+                                Demo Nagar Main Road,<br>
+                                Bangalore-00
+                            </div>
+                            <div class="seller-meta">
+                                <strong>GSTIN:</strong> 29ABCDE1234F1Z5<br>
+                                <strong>Ph:</strong> 00000 00000<br>
+                                <strong>Email:</strong> billing@example.com
+                            </div>
+                        </div>
+
+                        <div class="box-col col-60">
+                            <table class="meta-table">
+                                <tr>
+                                    <td class="meta-label">Invoice No:</td>
+                                    <td class="meta-value" id="pInvoiceNo"></td>
+                                    <td class="meta-label">Date:</td>
+                                    <td class="meta-value" id="pInvoiceDate"></td>
+                                </tr>
+                                <tr>
+                                    <td class="meta-label">DC No:</td>
+                                    <td class="meta-value" id="pDcNo"></td>
+                                    <td class="meta-label">Date:</td>
+                                    <td class="meta-value"></td>
+                                </tr>
+                                <tr>
+                                    <td class="meta-label">Ref.no:</td>
+                                    <td class="meta-value" id="pRefNo"></td>
+                                    <td class="meta-label">Date:</td>
+                                    <td class="meta-value" id="pRefDate"></td>
+                                </tr>
+                            </table>
+                        </div>
+                    </div>
+
+                    <!-- BUYER ROW: BUYER INFO | TERMS -->
+                    <div class="box-row buyer-row">
+                        <div class="box-col col-40">
+                            <div class="buyer-label">Buyer:</div>
+                            <div class="buyer-info-container">
+                                <div class="buyer-name" id="pBuyerName"></div>
+                                <div class="buyer-address" id="pBuyerAddress" style="white-space: pre-line;"></div>
+                                <div class="buyer-gst" id="buyerGstRow"><strong>GSTIN:</strong> <span
+                                        id="pBuyerGst"></span>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="box-col col-60 terms-col-inner">
+                            <div class="label-tiny">Terms of Delivery:</div>
+                        </div>
+                    </div>
+
+                    <!-- ITEMS SECTION (Rebuilt for Full Height Lines) -->
+                    <div class="items-section">
+                        <div class="items-grid-wrapper">
+                            <!-- Headers -->
+                            <div class="items-header">
+                                <div class="col-sl">SI No</div>
+                                <div class="col-desc">Description of Goods</div>
+                                <div class="col-hsn">HSN/SAC</div>
+                                <div class="col-qty">Quantity</div>
+                                <div class="col-rate">Rate</div>
+                                <div class="col-amount">Amount</div>
+                            </div>
+
+                            <div id="pItemsBody" class="items-body">
+                                <!-- Rows injected here -->
+                            </div>
+
+                            <!-- Filler to push footer down and draw lines in empty space -->
+                            <div class="items-filler">
+                                <div></div> <!-- SI No -->
+                                <div></div> <!-- Desc -->
+                                <div></div> <!-- HSN -->
+                                <div></div> <!-- Qty -->
+                                <div></div> <!-- Rate -->
+                                <div></div> <!-- Amount -->
+                            </div>
+
+                            <!-- Footer Totals (Using same grid for continuous lines) -->
+                            <div class="items-footer">
+                                <div class="item-row footer-total-row">
+                                    <div class="val-c"></div>
+                                    <div class="desc"></div>
+                                    <div class="val-c"></div>
+                                    <div class="val-c"></div>
+                                    <div class="val-r bold">Total:</div>
+                                    <div class="val-r" id="pTotalAmount">0.00</div>
+                                </div>
+                                <div class="item-row footer-total-row" id="cgstRow">
+                                    <div class="val-c"></div>
+                                    <div class="desc"></div>
+                                    <div class="val-c"></div>
+                                    <div class="val-c"></div>
+                                    <div class="val-r bold" id="pCgstLabel">CGST</div>
+                                    <div class="val-r" id="pTotalCGST">0.00</div>
+                                </div>
+                                <div class="item-row footer-total-row" id="sgstRow">
+                                    <div class="val-c"></div>
+                                    <div class="desc"></div>
+                                    <div class="val-c"></div>
+                                    <div class="val-c"></div>
+                                    <div class="val-r bold" id="pSgstLabel">SGST</div>
+                                    <div class="val-r" id="pTotalSGST">0.00</div>
+                                </div>
+                                <div class="item-row footer-total-row" id="courierRow" style="display:none;">
+                                    <div class="val-c"></div>
+                                    <div class="desc"></div>
+                                    <div class="val-c"></div>
+                                    <div class="val-c"></div>
+                                    <div class="val-r bold">Courier</div>
+                                    <div class="val-r" id="pCourierCharge">0.00</div>
+                                </div>
+                                <div class="item-row grand-total-row">
+                                    <div class="val-c"></div>
+                                    <div class="desc bold">Total</div>
+                                    <div class="val-c"></div>
+                                    <div class="val-c"></div>
+                                    <div class="val-r"></div>
+                                    <div class="val-r bold" id="pGrandTotal">0.00</div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- AMOUNT IN WORDS -->
+                    <div class="box-row words-row">
+                        <strong>Amount Chargeable (in words)</strong><br>
+                        <span id="pAmountWords">Zero Only.</span>
+                    </div>
+
+                    <!-- TAX ANALYSIS TABLE -->
+                    <div class="tax-analysis-container">
+                        <table class="tax-table" id="taxAnalysisTable">
+                            <thead id="taxTableHead">
+                                <!-- Rendered by JS based on mode -->
+                            </thead>
+                            <tbody id="pTaxBody">
+                                <!-- Tax rows -->
+                            </tbody>
+                            <tfoot id="taxTableFoot">
+                                <!-- Rendered by JS based on mode -->
+                            </tfoot>
+                        </table>
+                    </div>
+
+                    <!-- TAX IN WORDS -->
+                    <div class="box-row words-row footer-words">
+                        <strong>Tax Amount (in words):</strong> <span id="pTaxWords">Zero Only.</span>
+                    </div>
+
+                    <!-- FOOTER: BANK & SIGNATURE -->
+                    <div class="box-row footer-section">
+                        <div class="bank-col">
+                            <strong>Bank Details:</strong>
+                            <div class="bank-info">
+                                Bank Name: Demo Bank<br>
+                                Account Name: R S T Marketing<br>
+                                Account No: 000000000000000<br>
+                                IFSC Code: DEMO0000000<br>
+                                Branch: DEMO NAGAR<br>
+                                Company PAN No. ABCDE1234F
+                            </div>
+                            <div class="declaration">
+                                Declaration: We Declare that this Invoice shows the actual Price.
+                            </div>
+                        </div>
+                        <div class="sign-col">
+                            <div class="auth-sign">
+                                <div class="for-company">For RST Marketing</div>
+                                <br><br><br>
+                                <div class="sign-label">Authorised Signatory</div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- COMPUTER GENERATED INVOICE NOTE -->
+                    <div class="computer-generated-note">
+                        Note: This is a computer generated invoice.
+                    </div>
+
+                </div>
+            </main>
+        </div>
+    </section>
+</div>
+
+<!-- Single unified data file (replaces buyers.js + products.js + prices.js) -->
+<script src="catalog.js?v=3"></script>
+
+<!-- Supabase Integration -->
+<script src="demo-db.js"></script>
+<script src="supabase-service.js"></script>
+<script src="supabase-integration.js"></script>
+
+<!-- Main application scripts -->
+<script src="script.js?v=2"></script>
+<script src="pdf-share.js"></script>
+<script src="newbill.js"></script>
+<script>
+    // Navigation between main sections
+    function showSection(section) {
+        const homePage = document.getElementById('homePage');
+        const pricesSection = document.getElementById('pricesSection');
+        const generateBillSection = document.getElementById('generateBillSection');
+
+        // Hide all sections
+        homePage.style.display = 'none';
+        pricesSection.style.display = 'none';
+        generateBillSection.style.display = 'none';
+
+        // Show selected section
+        if (section === 'home') {
+            homePage.style.display = 'block';
+        } else if (section === 'prices') {
+            pricesSection.style.display = 'block';
+            showPriceListHome(); // Show price list home by default
+        } else if (section === 'generateBill') {
+            generateBillSection.style.display = 'block';
+        }
+    }
+
+    // Price list navigation functions
+    function showPriceListHome() {
+        document.getElementById('priceListHome').style.display = 'block';
+        document.getElementById('vendorsPriceList').style.display = 'none';
+        document.getElementById('clientsPriceList').style.display = 'none';
+    }
+
+    function showPriceCategory(category) {
+        document.getElementById('priceListHome').style.display = 'none';
+
+        if (category === 'vendors') {
+            document.getElementById('vendorsPriceList').style.display = 'block';
+            document.getElementById('clientsPriceList').style.display = 'none';
+            displayVendorPrices();
+        } else if (category === 'clients') {
+            document.getElementById('vendorsPriceList').style.display = 'none';
+            document.getElementById('clientsPriceList').style.display = 'block';
+            displayClientPrices();
+        }
+    }
+
+    // Display vendor prices
+    function displayVendorPrices() {
+        const container = document.getElementById('vendorsPriceDisplay');
+
+        if (typeof VENDORS_PRICES === 'undefined' || VENDORS_PRICES.length === 0) {
+            container.innerHTML = `
+                <div class="empty-state">
+                    <div class="empty-icon"></div>
+                    <h2>No Vendor Prices Yet</h2>
+                    <p>Add vendor details in prices.js</p>
+                </div>
+            `;
+            return;
+        }
+
+        let html = '<div class="price-cards">';
+        VENDORS_PRICES.forEach(vendor => {
+            html += `
+                <div class="price-card">
+                    <h3 class="vendor-name">${vendor.vendorName}</h3>
+                    <div class="price-items">
+            `;
+
+            vendor.items.forEach(item => {
+                html += `
+                    <div class="price-item">
+                        <span class="item-name">${item.itemName}</span>
+                        <span class="item-price">₹${item.price.toFixed(2)}</span>
+                    </div>
+                `;
+            });
+
+            html += `
+                    </div>
+                </div>
+            `;
+        });
+        html += '</div>';
+
+        container.innerHTML = html;
+    }
+
+    // Display client prices
+    function displayClientPrices() {
+        const container = document.getElementById('clientsPriceDisplay');
+
+        if (typeof CLIENTS_PRICES === 'undefined' || CLIENTS_PRICES.length === 0) {
+            container.innerHTML = `
+                <div class="empty-state">
+                    <div class="empty-icon"></div>
+                    <h2>No Client Prices Yet</h2>
+                    <p>Add client details in prices.js</p>
+                </div>
+            `;
+            return;
+        }
+
+        let html = '<div class="price-cards">';
+        CLIENTS_PRICES.forEach(client => {
+            html += `
+                <div class="price-card">
+                    <h3 class="client-name">${client.clientName}</h3>
+                    <div class="price-items">
+            `;
+
+            client.items.forEach(item => {
+                html += `
+                    <div class="price-item">
+                        <span class="item-name">${item.itemName}</span>
+                        <span class="item-price">₹${item.price.toFixed(2)}</span>
+                    </div>
+                `;
+            });
+
+            html += `
+                    </div>
+                </div>
+            `;
+        });
+        html += '</div>';
+
+        container.innerHTML = html;
+    }
+
+    // Initialize to show Generate Bill page
+    document.addEventListener('DOMContentLoaded', () => {
+        showSection('generateBill');
+    });
+</script>
+
+
+
+<!-- Auto-load bill from URL parameter (?loadBill=123) -->
+<script>
+    (function () {
+        const params = new URLSearchParams(window.location.search);
+        const billToLoad = params.get('loadBill');
+        if (billToLoad) {
+            // Wait for Supabase to initialize, then load the bill
+            const checkAndLoad = setInterval(async () => {
+                if (window.supabaseIntegrationInitialized && typeof loadBillFromDatabase === 'function') {
+                    clearInterval(checkAndLoad);
+                    // Set the bill number in the hidden input if it exists, or directly call
+                    const input = document.getElementById('loadBillNumber');
+                    if (input) {
+                        input.value = billToLoad;
+                        await loadBillFromDatabase();
+                    } else {
+                        // Directly call getBillByNumber and populateBillForm
+                        try {
+                            const result = await getBillByNumber(billToLoad);
+                            if (result.success) {
+                                populateBillForm(result.data);
+                            } else {
+                                alert('Bill #' + billToLoad + ' not found.');
+                            }
+                        } catch (e) {
+                            console.error('Auto-load error:', e);
+                        }
+                    }
+                    // Clean URL
+                    window.history.replaceState({}, '', window.location.pathname);
+                }
+            }, 300);
+
+            // Timeout after 10 seconds
+        }
+    })();
+
+    function goBack() {
+        history.back();
+    }
+
+
+</script>
+</body>
+
+</html>
