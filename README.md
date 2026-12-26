@@ -1,5 +1,7 @@
 # RST Billing (demo)
 
+**Live demo: https://rst-billing-demo.vercel.app**
+
 A GST billing app for a small medical supplies business: make a bill, print or share it as a one-page A4 PDF, track who has paid, prepare the monthly GST sheets and see sales and profit. It works on phones and laptops.
 
 **This is a demo copy. Every customer, bill, payment, price, bank and tax detail is invented.** It has no server and no keys: bills you add are kept only in your own browser.
